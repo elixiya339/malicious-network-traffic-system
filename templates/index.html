@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">📊 系统概览</h1>
+    <p class="page-subtitle">实时监控网络流量状态与安全态势</p>
+</div>
+
+<!-- 统计卡片 -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card">
+        <div class="stat-value" id="totalTraffic">--</div>
+        <div class="stat-label">总流量记录</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="normalTraffic">--</div>
+        <div class="stat-label">正常流量</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="attackTraffic">--</div>
+        <div class="stat-label">恶意流量</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="attackRate">--</div>
+        <div class="stat-label">攻击占比</div>
+    </div>
+</div>
+
+<!-- 快捷操作 -->
+<div class="card">
+    <div class="card-title">🚀 快速开始</div>
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <button class="btn btn-primary" onclick="loadSampleData()">
+            📥 加载示例数据
+        </button>
+        <button class="btn btn-secondary" onclick="window.location.href='/upload'">
+            📤 上传流量文件
+        </button>
+        <button class="btn btn-secondary" onclick="window.location.href='/training'">
+            🤖 训练模型
+        </button>
+        <button class="btn btn-secondary" onclick="exportReport()">
+            📄 导出报告
+        </button>
+    </div>
+</div>
+
+<!-- 图表区域 -->
+<div class="charts-grid">
+    <div class="chart-card">
+        <div class="chart-title">正常/恶意流量占比</div>
+        <div class="chart-container" id="trafficRatioChart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">攻击类型分布</div>
+        <div class="chart-container" id="attackTypeChart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">协议类型分布</div>
+        <div class="chart-container" id="protocolChart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">风险等级分布</div>
+        <div class="chart-container" id="riskLevelChart"></div>
+    </div>
+</div>
+
+<!-- 最近流量记录 -->
+<div class="card">
+    <div class="card-title">
+        📋 最近流量记录
+        <button class="btn btn-secondary" style="margin-left: auto;" onclick="window.location.href='/analysis'">
+            查看全部
+        </button>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>序号</th>
+                    <th>源IP</th>
+                    <th>目的IP</th>
+                    <th>协议</th>
+                    <th>包长度</th>
+                    <th>类型</th>
+                    <th>风险等级</th>
+                </tr>
+            </thead>
+            <tbody id="recentRecords">
+                <tr>
+                    <td colspan="7" class="loading"><div class="spinner"></div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 可能的危害说明 -->
+<div class="card">
+    <div class="card-title">⚠️ 威胁分析说明</div>
+    <div id="riskExplanations" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let trafficRatioChart, attackTypeChart, protocolChart, riskLevelChart;
+
+// 页面加载时获取数据
+document.addEventListener('DOMContentLoaded', function() {
+    loadDashboardData();
+});
+
+function loadDashboardData() {
+    fetch('/api/stats')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                updateStats(data.stats);
+                updateCharts(data.charts);
+            }
+        })
+        .catch(err => console.error('加载数据失败:', err));
+    
+    loadRecentRecords();
+}
+
+function updateStats(stats) {
+    const overall = stats.overall || {};
+    const total = overall.total || 0;
+    const normal = overall.normal_count || 0;
+    const attack = overall.attack_count || 0;
+    const rate = total > 0 ? ((attack / total) * 100).toFixed(1) + '%' : '0%';
+    
+    document.getElementById('totalTraffic').textContent = total;
+    document.getElementById('normalTraffic').textContent = normal;
+    document.getElementById('attackTraffic').textContent = attack;
+    document.getElementById('attackRate').textContent = rate;
+}
+
+function updateCharts(charts) {
+    // 流量占比饼图
+    trafficRatioChart = echarts.init(document.getElementById('trafficRatioChart'));
+    trafficRatioChart.setOption({
+        tooltip: { trigger: 'item' },
+        legend: { bottom: 0, textStyle: { color: '#a1a1aa' } },
+        series: [{
+            type: 'pie',
+            radius: ['40%', '70%'],
+            avoidLabelOverlap: false,
+            itemStyle: { borderRadius: 10, borderColor: '#1e1e2e', borderWidth: 2 },
+            label: { show: true, color: '#e4e4e7' },
+            data: charts.traffic_ratio_pie.data.map((item, i) => ({
+                ...item,
+                itemStyle: { color: ['#4ade80', '#f87171'][i] }
+            }))
+        }]
+    });
+    
+    // 攻击类型饼图
+    attackTypeChart = echarts.init(document.getElementById('attackTypeChart'));
+    const colors = ['#f87171', '#fb923c', '#facc15', '#a3e635', '#4ade80', '#22d3ee', '#60a5fa'];
+    attackTypeChart.setOption({
+        tooltip: { trigger: 'item' },
+        legend: { bottom: 0, textStyle: { color: '#a1a1aa' } },
+        series: [{
+            type: 'pie',
+            radius: ['40%', '70%'],
+            data: charts.attack_type_pie.data.map((item, i) => ({
+                ...item,
+                itemStyle: { color: colors[i % colors.length] }
+            }))
+        }]
+    });
+    
+    // 协议分布柱状图
+    protocolChart = echarts.init(document.getElementById('protocolChart'));
+    protocolChart.setOption({
+        tooltip: { trigger: 'axis' },
+        xAxis: { 
+            type: 'category', 
+            data: charts.protocol_bar.data.map(d => d.name),
+            axisLabel: { color: '#a1a1aa' }
+        },
+        yAxis: { 
+            type: 'value',
+            axisLabel: { color: '#a1a1aa' },
+            splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }
+        },
+        series: [{
+            type: 'bar',
+            data: charts.protocol_bar.data.map(d => d.value),
+            itemStyle: { 
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: '#60a5fa' },
+                    { offset: 1, color: '#8b5cf6' }
+                ]),
+                borderRadius: [4, 4, 0, 0]
+            }
+        }]
+    });
+    
+    // 风险等级饼图
+    riskLevelChart = echarts.init(document.getElementById('riskLevelChart'));
+    const riskColors = { '低': '#4ade80', '中': '#facc15', '高': '#f87171' };
+    riskLevelChart.setOption({
+        tooltip: { trigger: 'item' },
+        legend: { bottom: 0, textStyle: { color: '#a1a1aa' } },
+        series: [{
+            type: 'pie',
+            radius: ['40%', '70%'],
+            data: charts.risk_level_pie.data.map(item => ({
+                ...item,
+                itemStyle: { color: riskColors[item.name] || '#60a5fa' }
+            }))
+        }]
+    });
+    
+    // 更新危害说明
+    updateRiskExplanations(charts.risk_explanations);
+}
+
+function updateRiskExplanations(explanations) {
+    const container = document.getElementById('riskExplanations');
+    const html = Object.entries(explanations).map(([type, info]) => `
+        <div class="card" style="margin: 0;">
+            <div class="card-title">
+                <span class="badge badge-danger">${type}</span>
+                <span style="margin-left: auto; color: #71717a; font-size: 0.8rem;">出现 ${info.count} 次</span>
+            </div>
+            <div style="color: #a1a1aa; font-size: 0.9rem; margin-bottom: 0.5rem;">
+                <strong>危害:</strong> ${info.危害}
+            </div>
+            <div style="color: #a1a1aa; font-size: 0.9rem;">
+                <strong>影响:</strong> ${info.影响}
+            </div>
+            <div style="margin-top: 0.75rem; padding: 0.5rem; background: rgba(250, 204, 21, 0.1); border-radius: 6px; color: #facc15; font-size: 0.85rem;">
+                ⚡ ${info.建议立即行动}
+            </div>
+        </div>
+    `).join('');
+    
+    container.innerHTML = html || '<div style="color: #71717a;">暂无威胁数据</div>';
+}
+
+function loadRecentRecords() {
+    fetch('/api/records?limit=10')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success && data.records.length > 0) {
+                const tbody = document.getElementById('recentRecords');
+                tbody.innerHTML = data.records.map((record, i) => `
+                    <tr onclick="showRecordDetail(${record.id})" style="cursor: pointer;">
+                        <td>${i + 1}</td>
+                        <td>${record.src_ip || '-'}</td>
+                        <td>${record.dst_ip || '-'}</td>
+                        <td>${record.protocol || '-'}</td>
+                        <td>${record.packet_length || '-'}</td>
+                        <td><span class="badge ${record.predicted_label == 0 ? 'badge-success' : 'badge-danger'}">${record.predicted_type || '-'}</span></td>
+                        <td class="risk-${record.risk_level === '低' ? 'low' : record.risk_level === '中' ? 'medium' : 'high'}">${record.risk_level || '-'}</td>
+                    </tr>
+                `).join('');
+            } else {
+                document.getElementById('recentRecords').innerHTML = 
+                    '<tr><td colspan="7" style="text-align: center; color: #71717a;">暂无数据，请先上传或加载示例数据</td></tr>';
+            }
+        });
+}
+
+function loadSampleData() {
+    if (!confirm('确定要加载示例流量数据吗？这将添加测试数据到系统中。')) return;
+    
+    fetch('/api/sample-data')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert('示例数据加载成功！');
+                loadDashboardData();
+            } else {
+                alert('加载失败: ' + data.error);
+            }
+        });
+}
+
+function exportReport() {
+    window.location.href = '/api/export/report';
+}
+
+function showRecordDetail(id) {
+    fetch(`/api/record/${id}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                const record = data.record;
+                const rec = data.recommendations;
+                
+                let html = `
+                    <div class="form-group">
+                        <label class="form-label">流量序号</label>
+                        <div>${record.id}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">源IP / 目的IP</label>
+                        <div>${record.src_ip} → ${record.dst_ip}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">源端口 / 目的端口</label>
+                        <div>${record.src_port} → ${record.dst_port}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">协议类型</label>
+                        <div>${record.protocol}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">包长度</label>
+                        <div>${record.packet_length} bytes</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">包数量</label>
+                        <div>${record.packet_count}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">连接时长</label>
+                        <div>${record.duration} 秒</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">流量类型</label>
+                        <div><span class="badge ${record.predicted_label == 0 ? 'badge-success' : 'badge-danger'}">${record.predicted_type}</span></div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">风险等级</label>
+                        <div class="risk-${record.risk_level === '低' ? 'low' : record.risk_level === '中' ? 'medium' : 'high'}">${record.risk_level}</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">置信度</label>
+                        <div>${((record.confidence || 0) * 100).toFixed(1)}%</div>
+                    </div>
+                `;
+                
+                if (rec) {
+                    html += `
+                        <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid rgba(255,255,255,0.1);">
+                            <h4 style="margin-bottom: 1rem;">🛡️ 防御建议</h4>
+                            <div class="form-group">
+                                <label class="form-label">临时处置</label>
+                                <ul style="margin: 0; padding-left: 1.5rem; color: #facc15;">
+                                    ${rec.immediate.map(i => `<li>${i}</li>`).join('')}
+                                </ul>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">长期加固</label>
+                                <ul style="margin: 0; padding-left: 1.5rem; color: #4ade80;">
+                                    ${rec.long_term.map(l => `<li>${l}</li>`).join('')}
+                                </ul>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                showModal('流量详情', html);
+            }
+        });
+}
+
+function showModal(title, content) {
+    const modal = document.getElementById('detailModal') || createModal();
+    modal.querySelector('.modal-title').textContent = title;
+    modal.querySelector('.modal-body').innerHTML = content;
+    modal.classList.add('active');
+}
+
+function createModal() {
+    const modal = document.createElement('div');
+    modal.id = 'detailModal';
+    modal.className = 'modal';
+    modal.innerHTML = `
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title"></h3>
+                <button class="modal-close" onclick="this.closest('.modal').classList.remove('active')">&times;</button>
+            </div>
+            <div class="modal-body"></div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.remove('active');
+    });
+    return modal;
+}
+
+// 窗口大小变化时重绘图表
+window.addEventListener('resize', () => {
+    trafficRatioChart?.resize();
+    attackTypeChart?.resize();
+    protocolChart?.resize();
+    riskLevelChart?.resize();
+});
+</script>
+{% endblock %}

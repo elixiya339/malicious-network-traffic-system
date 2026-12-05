@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+
+{% block title %}规则配置 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">⚙️ 自定义规则配置</h1>
+    <p class="page-subtitle">配置防火墙规则、IP黑白名单、端口过滤、协议限制等安全策略</p>
+</div>
+
+<!-- 操作按钮 -->
+<div class="card">
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <button class="btn btn-primary" onclick="showAddRuleModal()">➕ 添加规则</button>
+        <button class="btn btn-secondary" onclick="showImportModal()">📥 导入规则</button>
+        <button class="btn btn-secondary" onclick="exportRules()">📤 导出规则</button>
+    </div>
+</div>
+
+<!-- 规则类型说明 -->
+<div class="card">
+    <div class="card-title">📖 规则类型说明</div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #f87171; font-weight: 600;">🚫 IP黑名单</div>
+            <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.5rem;">禁止指定IP地址访问</div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #4ade80; font-weight: 600;">✅ IP白名单</div>
+            <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.5rem;">仅允许指定IP地址访问</div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #60a5fa; font-weight: 600;">🚪 端口封禁</div>
+            <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.5rem;">禁止访问特定端口</div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #a78bfa; font-weight: 600;">📡 协议封禁</div>
+            <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.5rem;">禁止特定协议流量</div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #facc15; font-weight: 600;">⚡ 流量限制</div>
+            <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.5rem;">限制连接频率阈值</div>
+        </div>
+    </div>
+</div>
+
+<!-- 规则列表 -->
+<div class="card">
+    <div class="card-title">
+        📋 已配置规则
+        <span id="ruleCount" style="margin-left: 1rem; color: #71717a; font-weight: normal;">-- 条规则</span>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>优先级</th>
+                    <th>规则名称</th>
+                    <th>规则类型</th>
+                    <th>配置详情</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="rulesTable">
+                <tr>
+                    <td colspan="7" class="loading"><div class="spinner"></div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 规则测试 -->
+<div class="card">
+    <div class="card-title">🧪 规则测试</div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <div>
+            <div class="form-group">
+                <label class="form-label">测试流量 (JSON格式)</label>
+                <textarea class="form-input" id="testTraffic" rows="8" style="font-family: monospace;">
+{
+    "src_ip": "192.168.1.100",
+    "dst_ip": "10.0.0.1",
+    "src_port": 54321,
+    "dst_port": 22,
+    "protocol": "TCP",
+    "packet_count": 100,
+    "duration": 1
+}</textarea>
+            </div>
+            <button class="btn btn-primary" onclick="testRule()">🔍 测试规则</button>
+        </div>
+        <div>
+            <div class="form-group">
+                <label class="form-label">测试结果</label>
+                <div id="testResult" style="padding: 1rem; background: rgba(0,0,0,0.3); border-radius: 8px; min-height: 150px; color: #a1a1aa;">
+                    选择一条规则并输入测试流量，点击测试按钮查看结果
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 添加规则弹窗 -->
+<div class="modal" id="addRuleModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 class="modal-title">添加新规则</h3>
+            <button class="modal-close" onclick="closeModal('addRuleModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">规则名称</label>
+                <input type="text" class="form-input" id="ruleName" placeholder="例如：屏蔽恶意IP">
+            </div>
+            <div class="form-group">
+                <label class="form-label">规则类型</label>
+                <select class="form-select" id="ruleType" onchange="updateRuleConfig()">
+                    <option value="ip_blacklist">🚫 IP黑名单</option>
+                    <option value="ip_whitelist">✅ IP白名单</option>
+                    <option value="port_block">🚪 端口封禁</option>
+                    <option value="protocol_block">📡 协议封禁</option>
+                    <option value="rate_limit">⚡ 流量限制</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">规则配置 (JSON)</label>
+                <textarea class="form-input" id="ruleConfig" rows="4" style="font-family: monospace;"></textarea>
+            </div>
+            <div class="form-group">
+                <label class="form-label">优先级 (数字越大优先级越高)</label>
+                <input type="number" class="form-input" id="rulePriority" value="0" min="0" max="100">
+            </div>
+            <div class="form-group">
+                <label class="form-label">描述 (可选)</label>
+                <input type="text" class="form-input" id="ruleDescription" placeholder="规则说明...">
+            </div>
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button class="btn btn-primary" onclick="saveRule()">💾 保存规则</button>
+                <button class="btn btn-secondary" onclick="closeModal('addRuleModal')">取消</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 导入规则弹窗 -->
+<div class="modal" id="importModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 class="modal-title">导入规则</h3>
+            <button class="modal-close" onclick="closeModal('importModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">选择JSON文件</label>
+                <input type="file" class="form-input" id="importFile" accept=".json">
+            </div>
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button class="btn btn-primary" onclick="importRules()">📥 导入</button>
+                <button class="btn btn-secondary" onclick="closeModal('importModal')">取消</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let selectedRuleId = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadRules();
+    updateRuleConfig();
+});
+
+function loadRules() {
+    fetch('/api/rules')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                renderRules(data.rules);
+            }
+        });
+}
+
+function renderRules(rules) {
+    const tbody = document.getElementById('rulesTable');
+    document.getElementById('ruleCount').textContent = `${rules.length} 条规则`;
+    
+    if (rules.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #71717a;">暂无规则，请点击"添加规则"创建</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = rules.map(rule => {
+        const typeNames = {
+            'ip_blacklist': '🚫 IP黑名单',
+            'ip_whitelist': '✅ IP白名单',
+            'port_block': '🚪 端口封禁',
+            'protocol_block': '📡 协议封禁',
+            'rate_limit': '⚡ 流量限制'
+        };
+        
+        return `
+            <tr>
+                <td>${rule.priority}</td>
+                <td>${rule.rule_name || '-'}</td>
+                <td>${typeNames[rule.rule_type] || rule.rule_type}</td>
+                <td style="font-family: monospace; font-size: 0.8rem;">${JSON.stringify(rule.rule_config)}</td>
+                <td><span class="badge ${rule.enabled ? 'badge-success' : 'badge-warning'}">${rule.enabled ? '启用' : '禁用'}</span></td>
+                <td style="font-size: 0.85rem; color: #71717a;">${rule.created_at ? new Date(rule.created_at).toLocaleString() : '-'}</td>
+                <td>
+                    <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; margin-right: 0.5rem;" onclick="selectRuleForTest(${rule.id})">测试</button>
+                    <button class="btn btn-danger" style="padding: 0.3rem 0.6rem;" onclick="deleteRule(${rule.id})">删除</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function showAddRuleModal() {
+    document.getElementById('addRuleModal').classList.add('active');
+}
+
+function showImportModal() {
+    document.getElementById('importModal').classList.add('active');
+}
+
+function closeModal(modalId) {
+    document.getElementById(modalId).classList.remove('active');
+}
+
+function updateRuleConfig() {
+    const ruleType = document.getElementById('ruleType').value;
+    const configs = {
+        'ip_blacklist': '{"ips": ["192.168.1.100", "10.0.0.1"]}',
+        'ip_whitelist': '{"ips": ["192.168.1.0/24"]}',
+        'port_block': '{"ports": [22, 3389]}',
+        'protocol_block': '{"protocols": ["ICMP"]}',
+        'rate_limit': '{"threshold": 100, "unit": "packets_per_second"}'
+    };
+    document.getElementById('ruleConfig').value = configs[ruleType];
+}
+
+function saveRule() {
+    const data = {
+        rule_type: document.getElementById('ruleType').value,
+        rule_name: document.getElementById('ruleName').value,
+        rule_config: JSON.parse(document.getElementById('ruleConfig').value || '{}'),
+        priority: parseInt(document.getElementById('rulePriority').value) || 0,
+        description: document.getElementById('ruleDescription').value
+    };
+    
+    fetch('/api/rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(res => res.json())
+    .then(result => {
+        if (result.success) {
+            alert('规则保存成功！');
+            closeModal('addRuleModal');
+            loadRules();
+        } else {
+            alert('保存失败: ' + result.error);
+        }
+    });
+}
+
+function selectRuleForTest(ruleId) {
+    selectedRuleId = ruleId;
+    document.getElementById('testResult').innerHTML = '已选择规则 #' + ruleId + '，点击"测试规则"按钮进行测试';
+}
+
+function testRule() {
+    if (!selectedRuleId) {
+        alert('请先选择一个规则进行测试');
+        return;
+    }
+    
+    const traffic = document.getElementById('testTraffic').value;
+    let trafficData;
+    try {
+        trafficData = JSON.parse(traffic);
+    } catch (e) {
+        alert('流量数据JSON格式错误');
+        return;
+    }
+    
+    // 获取规则
+    fetch('/api/rules')
+        .then(res => res.json())
+        .then(data => {
+            const rule = data.rules.find(r => r.id === selectedRuleId);
+            if (!rule) {
+                alert('规则未找到');
+                return;
+            }
+            
+            fetch('/api/rules/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rule: rule, traffic: trafficData })
+            })
+            .then(res => res.json())
+            .then(result => {
+                const resultDiv = document.getElementById('testResult');
+                if (result.success) {
+                    resultDiv.innerHTML = result.triggered 
+                        ? '<div style="color: #f87171; font-weight: 600; font-size: 1.2rem;">⚠️ 规则已触发</div><div style="margin-top: 0.5rem;">该流量被规则 "<strong>' + rule.rule_name + '</strong>" 拦截</div>'
+                        : '<div style="color: #4ade80; font-weight: 600; font-size: 1.2rem;">✅ 规则未触发</div><div style="margin-top: 0.5rem;">该流量正常通过</div>';
+                }
+            });
+        });
+}
+
+function deleteRule(ruleId) {
+    if (!confirm('确定要删除这条规则吗？')) return;
+    
+    fetch(`/api/rules/${ruleId}`, { method: 'DELETE' })
+        .then(res => res.json())
+        .then(result => {
+            if (result.success) {
+                loadRules();
+            } else {
+                alert('删除失败: ' + result.error);
+            }
+        });
+}
+
+function exportRules() {
+    window.location.href = '/api/rules/export';
+}
+
+function importRules() {
+    const fileInput = document.getElementById('importFile');
+    if (!fileInput.files[0]) {
+        alert('请选择文件');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    
+    fetch('/api/rules/import', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(result => {
+        if (result.success) {
+            alert('成功导入 ' + result.imported_count + ' 条规则');
+            closeModal('importModal');
+            loadRules();
+        } else {
+            alert('导入失败: ' + result.error);
+        }
+    });
+}
+</script>
+{% endblock %}

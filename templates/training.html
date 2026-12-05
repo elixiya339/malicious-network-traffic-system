@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}模型训练 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">🤖 模型训练中心</h1>
+    <p class="page-subtitle">训练机器学习模型，提升流量分类准确率</p>
+</div>
+
+<!-- 训练操作 -->
+<div class="card">
+    <div class="card-title">🚀 开始训练</div>
+    <p style="color: #a1a1aa; margin-bottom: 1.5rem;">
+        系统将使用内置的CIC-IDS2017/CSE-CIC-IDS2018风格样本数据训练模型。
+        训练完成后模型将自动保存并加载用于实时分类预测。
+    </p>
+    <div style="display: flex; gap: 1rem;">
+        <button class="btn btn-primary" id="trainBtn" onclick="startTraining()">
+            🎯 开始训练模型
+        </button>
+        <button class="btn btn-secondary" onclick="loadTrainingLogs()">
+            📋 查看训练历史
+        </button>
+    </div>
+    <div id="trainingProgress" style="display: none; margin-top: 1.5rem;">
+        <div style="padding: 1.5rem; background: rgba(96, 165, 250, 0.1); border-radius: 8px;">
+            <div style="display: flex; align-items: center; gap: 1rem;">
+                <div class="spinner"></div>
+                <div>
+                    <div style="color: #60a5fa; font-weight: 600;">训练中...</div>
+                    <div style="color: #71717a; font-size: 0.85rem; margin-top: 0.25rem;" id="trainingStatus">正在初始化...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 训练结果 -->
+<div class="card" id="trainingResult" style="display: none;">
+    <div class="card-title">📊 训练结果</div>
+    <div id="resultContent"></div>
+</div>
+
+<!-- 训练日志 -->
+<div class="card">
+    <div class="card-title">📜 训练历史</div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>模型名称</th>
+                    <th>算法</th>
+                    <th>准确率</th>
+                    <th>精确率</th>
+                    <th>召回率</th>
+                    <th>F1分数</th>
+                    <th>训练时间</th>
+                </tr>
+            </thead>
+            <tbody id="logsTable">
+                <tr>
+                    <td colspan="7" class="loading"><div class="spinner"></div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 算法说明 -->
+<div class="card">
+    <div class="card-title">📚 支持的算法</div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #60a5fa; font-weight: 600; margin-bottom: 0.5rem;">🌲 随机森林 (Random Forest)</div>
+            <div style="color: #71717a; font-size: 0.85rem;">
+                集成学习方法，通过构建多棵决策树进行投票决策。抗噪能力强，不易过拟合。
+            </div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #a78bfa; font-weight: 600; margin-bottom: 0.5rem;">📐 支持向量机 (SVM)</div>
+            <div style="color: #71717a; font-size: 0.85rem;">
+                通过寻找最优超平面进行分类。对高维数据效果好，泛化能力强。
+            </div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #4ade80; font-weight: 600; margin-bottom: 0.5rem;">🌳 决策树 (Decision Tree)</div>
+            <div style="color: #71717a; font-size: 0.85rem;">
+                通过特征阈值逐步分裂节点。易于理解，可解释性强。
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 优化方法说明 -->
+<div class="card">
+    <div class="card-title">⚙️ 优化方法</div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #facc15; font-weight: 600; margin-bottom: 0.5rem;">🔍 网格搜索 (GridSearchCV)</div>
+            <div style="color: #71717a; font-size: 0.85rem;">
+                系统性遍历参数组合，寻找最优超参数配置。
+            </div>
+        </div>
+        <div style="padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 8px;">
+            <div style="color: #fb923c; font-weight: 600; margin-bottom: 0.5rem;">🔄 5折交叉验证</div>
+            <div style="color: #71717a; font-size: 0.85rem;">
+                将数据分为5份，轮流作为验证集，评估模型泛化能力。
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', loadTrainingLogs);
+
+function startTraining() {
+    const btn = document.getElementById('trainBtn');
+    const progress = document.getElementById('trainingProgress');
+    
+    btn.disabled = true;
+    btn.innerHTML = '⏳ 训练中...';
+    progress.style.display = 'block';
+    
+    updateTrainingStatus('正在准备数据...');
+    
+    fetch('/api/train', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                updateTrainingStatus('训练完成！');
+                displayTrainingResult(data);
+                loadTrainingLogs();
+            } else {
+                alert('训练失败: ' + data.error);
+            }
+        })
+        .catch(err => {
+            alert('训练出错: ' + err);
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.innerHTML = '🎯 开始训练模型';
+            setTimeout(() => {
+                progress.style.display = 'none';
+            }, 2000);
+        });
+}
+
+function updateTrainingStatus(status) {
+    document.getElementById('trainingStatus').textContent = status;
+}
+
+function displayTrainingResult(data) {
+    const resultDiv = document.getElementById('trainingResult');
+    const contentDiv = document.getElementById('resultContent');
+    
+    resultDiv.style.display = 'block';
+    
+    const metrics = data.metrics;
+    contentDiv.innerHTML = `
+        <div class="alert alert-success">
+            ✅ 最佳模型: ${data.best_model} | F1分数: ${(metrics.f1_score * 100).toFixed(2)}%
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: 1rem;">
+            <div style="text-align: center; padding: 1rem; background: rgba(96,165,250,0.1); border-radius: 8px;">
+                <div style="font-size: 2rem; color: #60a5fa; font-weight: 700;">${(metrics.accuracy * 100).toFixed(1)}%</div>
+                <div style="color: #71717a; font-size: 0.85rem;">准确率</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: rgba(167,139,250,0.1); border-radius: 8px;">
+                <div style="font-size: 2rem; color: #a78bfa; font-weight: 700;">${(metrics.precision * 100).toFixed(1)}%</div>
+                <div style="color: #71717a; font-size: 0.85rem;">精确率</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: rgba(74,222,128,0.1); border-radius: 8px;">
+                <div style="font-size: 2rem; color: #4ade80; font-weight: 700;">${(metrics.recall * 100).toFixed(1)}%</div>
+                <div style="color: #71717a; font-size: 0.85rem;">召回率</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: rgba(250,204,21,0.1); border-radius: 8px;">
+                <div style="font-size: 2rem; color: #facc15; font-weight: 700;">${(metrics.f1_score * 100).toFixed(1)}%</div>
+                <div style="color: #71717a; font-size: 0.85rem;">F1分数</div>
+            </div>
+        </div>
+    `;
+}
+
+function loadTrainingLogs() {
+    fetch('/api/training/logs')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                renderLogs(data.logs);
+            }
+        });
+}
+
+function renderLogs(logs) {
+    const tbody = document.getElementById('logsTable');
+    
+    if (logs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #71717a;">暂无训练记录</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = logs.map(log => `
+        <tr>
+            <td>${log.model_name || '-'}</td>
+            <td>${log.algorithm || '-'}</td>
+            <td>${log.accuracy ? (log.accuracy * 100).toFixed(2) + '%' : '-'}</td>
+            <td>${log.precision ? (log.precision * 100).toFixed(2) + '%' : '-'}</td>
+            <td>${log.recall ? (log.recall * 100).toFixed(2) + '%' : '-'}</td>
+            <td>${log.f1_score ? (log.f1_score * 100).toFixed(2) + '%' : '-'}</td>
+            <td style="color: #71717a;">${log.training_time ? new Date(log.training_time).toLocaleString() : '-'}</td>
+        </tr>
+    `).join('');
+}
+</script>
+{% endblock %}

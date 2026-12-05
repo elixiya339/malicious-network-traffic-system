@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}防御建议 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">🛡️ 防御建议中心</h1>
+    <p class="page-subtitle">针对不同攻击类型的专业防御方案与安全加固建议</p>
+</div>
+
+<!-- 快速导出 -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <h3 style="margin-bottom: 0.5rem;">📄 导出防御报告</h3>
+            <p style="color: #71717a; font-size: 0.9rem;">将所有防御建议导出为文本文件，方便保存和分享</p>
+        </div>
+        <button class="btn btn-primary" onclick="exportReport()">📥 导出TXT报告</button>
+    </div>
+</div>
+
+<!-- 防御建议列表 -->
+<div id="defenseList">
+    <div class="loading"><div class="spinner"></div></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const attackTypes = [
+    { name: 'DDoS攻击', icon: '💥', color: '#f87171', description: '分布式拒绝服务攻击，通过大量请求使服务不可用' },
+    { name: '端口扫描', icon: '🔍', color: '#fb923c', description: '探测目标系统的开放端口，寻找可利用的漏洞' },
+    { name: '暴力破解', icon: '🔓', color: '#facc15', description: '通过大量尝试破解账户密码或加密密钥' },
+    { name: 'SQL注入', icon: '💉', color: '#a3e635', description: '在输入中注入恶意SQL代码，获取数据库权限' },
+    { name: '爬虫', icon: '🕷️', color: '#4ade80', description: '自动化程序抓取网站数据，消耗服务器资源' },
+    { name: 'XSS攻击', icon: '⚡', color: '#22d3ee', description: '跨站脚本攻击，在网页中注入恶意脚本代码' },
+    { name: '恶意软件', icon: '🦠', color: '#60a5fa', description: '恶意程序通信，可能导致系统被控' }
+];
+
+document.addEventListener('DOMContentLoaded', loadDefenseRecommendations);
+
+function loadDefenseRecommendations() {
+    fetch('/api/defense/all')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                renderDefenseList(data.recommendations);
+            }
+        });
+}
+
+function renderDefenseList(recommendations) {
+    const container = document.getElementById('defenseList');
+    
+    container.innerHTML = recommendations.map(rec => {
+        const attackInfo = attackTypes.find(a => a.name === rec.attack_type) || {};
+        const color = attackInfo.color || '#60a5fa';
+        
+        return `
+            <div class="card" style="border-left: 4px solid ${color};">
+                <div class="card-title">
+                    <span style="font-size: 1.5rem;">${attackInfo.icon || '⚠️'}</span>
+                    <span style="margin-left: 0.5rem;">${rec.attack_type}</span>
+                </div>
+                
+                <div style="color: #71717a; font-size: 0.9rem; margin-bottom: 1.5rem;">
+                    ${attackInfo.description || '针对该类型攻击的防御建议'}
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                    <!-- 临时处置 -->
+                    <div style="background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px; border: 1px solid rgba(250, 204, 21, 0.2);">
+                        <div style="color: #facc15; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                            ⚡ 临时处置
+                        </div>
+                        <ul style="margin: 0; padding-left: 1.5rem; color: #e4e4e7;">
+                            ${rec.immediate.map(action => `<li style="margin-bottom: 0.5rem;">${action}</li>`).join('')}
+                        </ul>
+                    </div>
+                    
+                    <!-- 长期加固 -->
+                    <div style="background: rgba(34, 197, 94, 0.1); padding: 1rem; border-radius: 8px; border: 1px solid rgba(34, 197, 94, 0.2);">
+                        <div style="color: #4ade80; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                            🔒 长期加固
+                        </div>
+                        <ul style="margin: 0; padding-left: 1.5rem; color: #e4e4e7;">
+                            ${rec.long_term.map(action => `<li style="margin-bottom: 0.5rem;">${action}</li>`).join('')}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function exportReport() {
+    window.location.href = '/api/export/report';
+}
+</script>
+{% endblock %}

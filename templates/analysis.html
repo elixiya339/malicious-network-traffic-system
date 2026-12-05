@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% block title %}数据分析 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">📈 流量数据分析</h1>
+    <p class="page-subtitle">全面的流量分类统计与可视化分析</p>
+</div>
+
+<!-- 筛选和操作 -->
+<div class="card">
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label">筛选攻击类型</label>
+            <select class="form-select" id="attackTypeFilter" style="width: 200px;">
+                <option value="">全部</option>
+                <option value="正常流量">正常流量</option>
+                <option value="DDoS攻击">DDoS攻击</option>
+                <option value="端口扫描">端口扫描</option>
+                <option value="暴力破解">暴力破解</option>
+                <option value="SQL注入">SQL注入</option>
+                <option value="爬虫">爬虫</option>
+            </select>
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label">每页记录数</label>
+            <select class="form-select" id="pageSize" style="width: 120px;">
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" onclick="loadRecords()">🔍 应用筛选</button>
+        <button class="btn btn-secondary" onclick="window.location.href='/analysis'">🔄 重置</button>
+    </div>
+</div>
+
+<!-- 图表展示 -->
+<div class="charts-grid">
+    <div class="chart-card">
+        <div class="chart-title">📊 Top 5 源IP分布</div>
+        <div class="chart-container" id="topSrcIpChart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">📊 Top 5 目的端口</div>
+        <div class="chart-container" id="topDstPortChart"></div>
+    </div>
+    <div class="chart-card" style="grid-column: span 2;">
+        <div class="chart-title">📈 流量时间趋势</div>
+        <div class="chart-container" id="timelineChart"></div>
+    </div>
+</div>
+
+<!-- 详细记录表 -->
+<div class="card">
+    <div class="card-title">
+        📋 流量记录列表
+        <span id="recordCount" style="margin-left: 1rem; color: #71717a; font-weight: normal;">-- 条记录</span>
+    </div>
+    <div class="table-container" style="max-height: 600px; overflow-y: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>源IP</th>
+                    <th>目的IP</th>
+                    <th>协议</th>
+                    <th>源端口</th>
+                    <th>目的端口</th>
+                    <th>包长度</th>
+                    <th>包数量</th>
+                    <th>时长(秒)</th>
+                    <th>流量类型</th>
+                    <th>风险等级</th>
+                    <th>置信度</th>
+                    <th>时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="recordsTable">
+                <tr>
+                    <td colspan="14" class="loading"><div class="spinner"></div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- 分页 -->
+    <div style="display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1rem;">
+        <button class="btn btn-secondary" id="prevPage" onclick="prevPage()">◀ 上一页</button>
+        <span id="pageInfo" style="color: #a1a1aa;">第 1 页</span>
+        <button class="btn btn-secondary" id="nextPage" onclick="nextPage()">下一页 ▶</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 0;
+let pageSize = 100;
+let totalRecords = 0;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadRecords();
+    loadCharts();
+    
+    document.getElementById('attackTypeFilter').addEventListener('change', () => loadRecords());
+    document.getElementById('pageSize').addEventListener('change', (e) => {
+        pageSize = parseInt(e.target.value);
+        currentPage = 0;
+        loadRecords();
+    });
+});
+
+function loadRecords() {
+    const attackType = document.getElementById('attackTypeFilter').value;
+    
+    fetch(`/api/records?limit=${pageSize}&offset=${currentPage * pageSize}&attack_type=${attackType}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                renderTable(data.records);
+                totalRecords = data.total;
+                updatePagination();
+            }
+        });
+}
+
+function renderTable(records) {
+    const tbody = document.getElementById('recordsTable');
+    
+    if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="14" style="text-align: center; color: #71717a;">暂无数据</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = records.map(record => `
+        <tr>
+            <td>${record.id}</td>
+            <td style="font-family: monospace;">${record.src_ip || '-'}</td>
+            <td style="font-family: monospace;">${record.dst_ip || '-'}</td>
+            <td>${record.protocol || '-'}</td>
+            <td>${record.src_port || '-'}</td>
+            <td>${record.dst_port || '-'}</td>
+            <td>${record.packet_length || '-'}</td>
+            <td>${record.packet_count || '-'}</td>
+            <td>${(record.duration || 0).toFixed(2)}</td>
+            <td><span class="badge ${record.predicted_label == 0 ? 'badge-success' : 'badge-danger'}">${record.predicted_type || '-'}</span></td>
+            <td class="risk-${record.risk_level === '低' ? 'low' : record.risk_level === '中' ? 'medium' : 'high'}">${record.risk_level || '-'}</td>
+            <td>${((record.confidence || 0) * 100).toFixed(0)}%</td>
+            <td style="font-size: 0.85rem; color: #71717a;">${record.timestamp ? new Date(record.timestamp).toLocaleString() : '-'}</td>
+            <td><button class="btn btn-secondary" style="padding: 0.3rem 0.6rem;" onclick="showRecordDetail(${record.id})">详情</button></td>
+        </tr>
+    `).join('');
+    
+    document.getElementById('recordCount').textContent = `${records.length} 条记录`;
+}
+
+function updatePagination() {
+    const totalPages = Math.ceil(totalRecords / pageSize);
+    document.getElementById('pageInfo').textContent = `第 ${currentPage + 1} / ${totalPages || 1} 页`;
+    document.getElementById('prevPage').disabled = currentPage === 0;
+    document.getElementById('nextPage').disabled = currentPage >= totalPages - 1;
+}
+
+function prevPage() {
+    if (currentPage > 0) {
+        currentPage--;
+        loadRecords();
+    }
+}
+
+function nextPage() {
+    currentPage++;
+    loadRecords();
+}
+
+function loadCharts() {
+    fetch('/api/stats')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                const stats = data.stats;
+                
+                // Top 源IP柱状图
+                const topSrcIpChart = echarts.init(document.getElementById('topSrcIpChart'));
+                topSrcIpChart.setOption({
+                    tooltip: { trigger: 'axis' },
+                    yAxis: { 
+                        type: 'category', 
+                        data: stats.top_src_ip.map(d => d.src_ip),
+                        axisLabel: { color: '#a1a1aa', width: 100, overflow: 'truncate' }
+                    },
+                    xAxis: { 
+                        type: 'value',
+                        axisLabel: { color: '#a1a1aa' },
+                        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }
+                    },
+                    series: [{
+                        type: 'bar',
+                        data: stats.top_src_ip.map(d => d.count),
+                        itemStyle: { color: '#f87171' }
+                    }]
+                });
+                
+                // Top 目的端口柱状图
+                const topDstPortChart = echarts.init(document.getElementById('topDstPortChart'));
+                topDstPortChart.setOption({
+                    tooltip: { trigger: 'axis' },
+                    xAxis: { 
+                        type: 'category', 
+                        data: stats.top_dst_port.map(d => `端口 ${d.dst_port}`),
+                        axisLabel: { color: '#a1a1aa', rotate: 45 }
+                    },
+                    yAxis: { 
+                        type: 'value',
+                        axisLabel: { color: '#a1a1aa' },
+                        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }
+                    },
+                    series: [{
+                        type: 'bar',
+                        data: stats.top_dst_port.map(d => d.count),
+                        itemStyle: { color: '#60a5fa' }
+                    }]
+                });
+                
+                // 时间趋势图
+                const timelineChart = echarts.init(document.getElementById('timelineChart'));
+                const timelineData = stats.by_type.filter(t => t.predicted_type && t.predicted_type !== '正常流量');
+                timelineChart.setOption({
+                    tooltip: { trigger: 'axis' },
+                    legend: { data: timelineData.map(d => d.predicted_type), bottom: 0, textStyle: { color: '#a1a1aa' } },
+                    xAxis: { 
+                        type: 'category', 
+                        data: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '现在'],
+                        axisLabel: { color: '#a1a1aa' }
+                    },
+                    yAxis: { 
+                        type: 'value',
+                        axisLabel: { color: '#a1a1aa' },
+                        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }
+                    },
+                    series: timelineData.slice(0, 4).map((t, i) => ({
+                        name: t.predicted_type,
+                        type: 'line',
+                        data: [t.count * 0.1, t.count * 0.2, t.count * 0.5, t.count * 0.8, t.count * 0.6, t.count * 0.9, t.count],
+                        smooth: true
+                    }))
+                });
+            }
+        });
+}
+
+function showRecordDetail(id) {
+    window.location.href = `/api/record/${id}`;
+}
+</script>
+{% endblock %}

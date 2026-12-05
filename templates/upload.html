@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}上传分析 - 网络恶意流量分类系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">📤 流量文件上传与分析</h1>
+    <p class="page-subtitle">上传CSV格式的流量数据，系统将自动进行预处理、特征提取和分类分析</p>
+</div>
+
+<div class="card">
+    <div class="card-title">📁 上传流量文件</div>
+    <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".csv" style="display: none;">
+        <div class="upload-icon">📤</div>
+        <div style="color: #a1a1aa; margin-bottom: 1rem;">将CSV文件拖拽到此处，或点击选择文件</div>
+        <div style="color: #71717a; font-size: 0.85rem;">支持格式: CSV (最大 50MB)</div>
+    </div>
+    <div id="uploadProgress" style="display: none; margin-top: 1rem;">
+        <div class="loading"><div class="spinner"></div></div>
+        <div style="text-align: center; color: #60a5fa; margin-top: 0.5rem;">处理中...</div>
+    </div>
+</div>
+
+<div id="resultSection" style="display: none;">
+    <!-- 分析结果统计 -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value" id="resultTotal">--</div>
+            <div class="stat-label">分析总量</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color: #4ade80;" id="resultNormal">--</div>
+            <div class="stat-label">正常流量</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color: #f87171;" id="resultAttack">--</div>
+            <div class="stat-label">恶意流量</div>
+        </div>
+    </div>
+
+    <!-- 快速可视化 -->
+    <div class="charts-grid">
+        <div class="chart-card">
+            <div class="chart-title">攻击类型分布</div>
+            <div class="chart-container" id="resultAttackTypeChart"></div>
+        </div>
+        <div class="chart-card">
+            <div class="chart-title">协议分布</div>
+            <div class="chart-container" id="resultProtocolChart"></div>
+        </div>
+    </div>
+
+    <!-- 详细表格 -->
+    <div class="card">
+        <div class="card-title">📋 详细分析结果</div>
+        <div class="table-container" style="max-height: 500px; overflow-y: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>序号</th>
+                        <th>源IP</th>
+                        <th>目的IP</th>
+                        <th>协议</th>
+                        <th>源端口</th>
+                        <th>目的端口</th>
+                        <th>包长度</th>
+                        <th>包数量</th>
+                        <th>流量类型</th>
+                        <th>风险等级</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- CSV格式说明 -->
+<div class="card">
+    <div class="card-title">📝 CSV文件格式说明</div>
+    <div style="color: #a1a1aa; font-size: 0.9rem;">
+        <p style="margin-bottom: 1rem;">上传的CSV文件应包含以下字段（支持CIC-IDS2017/CSE-CIC-IDS2018数据集格式）：</p>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>字段名</th>
+                        <th>类型</th>
+                        <th>说明</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>src_ip</td><td>字符串</td><td>源IP地址</td></tr>
+                    <tr><td>dst_ip</td><td>字符串</td><td>目的IP地址</td></tr>
+                    <tr><td>src_port</td><td>整数</td><td>源端口号</td></tr>
+                    <tr><td>dst_port</td><td>整数</td><td>目的端口号</td></tr>
+                    <tr><td>protocol</td><td>字符串</td><td>协议类型 (TCP/UDP/ICMP/HTTP等)</td></tr>
+                    <tr><td>packet_length</td><td>整数</td><td>数据包长度(字节)</td></tr>
+                    <tr><td>packet_count</td><td>整数</td><td>包数量</td></tr>
+                    <tr><td>duration</td><td>浮点数</td><td>连接时长(秒)</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const uploadProgress = document.getElementById('uploadProgress');
+
+// 点击上传区域
+uploadZone.addEventListener('click', () => fileInput.click());
+
+// 拖拽上传
+uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+});
+
+uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+});
+
+uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        handleFile(files[0]);
+    }
+});
+
+fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+        handleFile(fileInput.files[0]);
+    }
+});
+
+function handleFile(file) {
+    if (!file.name.endsWith('.csv')) {
+        alert('请上传CSV格式的文件！');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    uploadZone.style.display = 'none';
+    uploadProgress.style.display = 'block';
+    
+    fetch('/api/upload', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            displayResults(data.data);
+        } else {
+            alert('处理失败: ' + data.error);
+            uploadZone.style.display = 'block';
+        }
+    })
+    .catch(err => {
+        alert('上传出错: ' + err);
+        uploadZone.style.display = 'block';
+    })
+    .finally(() => {
+        uploadProgress.style.display = 'none';
+    });
+}
+
+function displayResults(result) {
+    document.getElementById('resultSection').style.display = 'block';
+    
+    // 更新统计
+    document.getElementById('resultTotal').textContent = result.total_records;
+    document.getElementById('resultNormal').textContent = result.normal_count;
+    document.getElementById('resultAttack').textContent = result.attack_count;
+    
+    // 渲染图表
+    const charts = result.charts;
+    
+    const attackTypeChart = echarts.init(document.getElementById('resultAttackTypeChart'));
+    attackTypeChart.setOption({
+        tooltip: { trigger: 'item' },
+        legend: { bottom: 0, textStyle: { color: '#a1a1aa' } },
+        series: [{
+            type: 'pie',
+            radius: ['40%', '70%'],
+            data: charts.attack_type_pie.data
+        }]
+    });
+    
+    const protocolChart = echarts.init(document.getElementById('resultProtocolChart'));
+    protocolChart.setOption({
+        tooltip: { trigger: 'axis' },
+        xAxis: { 
+            type: 'category', 
+            data: charts.protocol_bar.data.map(d => d.name),
+            axisLabel: { color: '#a1a1aa', rotate: 45 }
+        },
+        yAxis: { 
+            type: 'value',
+            axisLabel: { color: '#a1a1aa' },
+            splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }
+        },
+        series: [{
+            type: 'bar',
+            data: charts.protocol_bar.data.map(d => d.value),
+            itemStyle: { 
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: '#60a5fa' },
+                    { offset: 1, color: '#8b5cf6' }
+                ])
+            }
+        }]
+    });
+    
+    // 渲染表格
+    const tbody = document.getElementById('resultTable');
+    tbody.innerHTML = result.recent_records.map((record, i) => `
+        <tr>
+            <td>${i + 1}</td>
+            <td>${record.src_ip || '-'}</td>
+            <td>${record.dst_ip || '-'}</td>
+            <td>${record.protocol || '-'}</td>
+            <td>${record.src_port || '-'}</td>
+            <td>${record.dst_port || '-'}</td>
+            <td>${record.packet_length || '-'}</td>
+            <td>${record.packet_count || '-'}</td>
+            <td><span class="badge ${record.predicted_label == 0 ? 'badge-success' : 'badge-danger'}">${record.predicted_type || '-'}</span></td>
+            <td class="risk-${record.risk_level === '低' ? 'low' : record.risk_level === '中' ? 'medium' : 'high'}">${record.risk_level || '-'}</td>
+        </tr>
+    `).join('');
+    
+    // 滚动到结果区域
+    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+{% endblock %}

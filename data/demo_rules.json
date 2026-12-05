@@ -1,0 +1,82 @@
+{
+    "rules": [
+        {
+            "rule_type": "ip_blacklist",
+            "rule_name": "屏蔽DDoS攻击源IP",
+            "rule_config": {
+                "ips": ["203.0.113.0", "198.51.100.1", "192.168.2.100", "66.249.64.1"]
+            },
+            "priority": 100,
+            "enabled": 1,
+            "description": "屏蔽示例数据中的已知恶意IP"
+        },
+        {
+            "rule_type": "port_block",
+            "rule_name": "封禁SSH端口",
+            "rule_config": {
+                "ports": [22],
+                "reason": "防止SSH暴力破解攻击"
+            },
+            "priority": 90,
+            "enabled": 1,
+            "description": "禁止外部访问SSH端口"
+        },
+        {
+            "rule_type": "port_block",
+            "rule_name": "封禁MySQL端口",
+            "rule_config": {
+                "ports": [3306],
+                "reason": "防止数据库被扫描"
+            },
+            "priority": 85,
+            "enabled": 1,
+            "description": "禁止外部直接访问MySQL端口"
+        },
+        {
+            "rule_type": "protocol_block",
+            "rule_name": "封禁ICMP协议",
+            "rule_config": {
+                "protocols": ["ICMP"],
+                "reason": "防止ping扫描探测"
+            },
+            "priority": 80,
+            "enabled": 1,
+            "description": "禁止ICMP协议，防止探测"
+        },
+        {
+            "rule_type": "rate_limit",
+            "rule_name": "DDoS流量限制",
+            "rule_config": {
+                "threshold": 100,
+                "unit": "packets_per_second",
+                "action": "block",
+                "reason": "限制单IP每秒最大包数"
+            },
+            "priority": 95,
+            "enabled": 1,
+            "description": "单IP每秒超过100包则拦截"
+        },
+        {
+            "rule_type": "ip_whitelist",
+            "rule_name": "内网可信IP",
+            "rule_config": {
+                "ips": ["192.168.1.0/24", "10.0.0.0/8"],
+                "description": "内网网段始终允许访问"
+            },
+            "priority": 50,
+            "enabled": 1,
+            "description": "内网IP段不受限制"
+        },
+        {
+            "rule_type": "port_block",
+            "rule_name": "封禁高危端口",
+            "rule_config": {
+                "ports": [21, 23, 25, 445, 3389],
+                "reason": "封禁FTP、Telnet、SMB、RDP等高危端口"
+            },
+            "priority": 75,
+            "enabled": 1,
+            "description": "禁止访问常见易受攻击端口"
+        }
+    ]
+}
